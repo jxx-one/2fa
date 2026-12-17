@@ -382,13 +382,16 @@ private extension Array where Element == Token {
         let validOffsets = source.sorted().filter { $0 >= 0 && $0 < count }
         guard !validOffsets.isEmpty else { return }
 
-        let clampedDestination = min(max(destination, 0), count)
+        // 注意：本方法位于 Array 扩展内，`min`/`max` 会被解析为 Array 的实例方法；
+        // 必须显式使用 Swift 标准库的全局函数，否则会编译失败。
+        let clampedDestination = Swift.min(Swift.max(destination, 0), count)
         let adjustedDestination = clampedDestination - validOffsets.filter { $0 < clampedDestination }.count
         let movingTokens = validOffsets.map { self[$0] }
 
         for offset in validOffsets.reversed() {
             remove(at: offset)
         }
-        insert(contentsOf: movingTokens, at: min(max(adjustedDestination, 0), count))
+        let insertionIndex = Swift.min(Swift.max(adjustedDestination, 0), count)
+        insert(contentsOf: movingTokens, at: insertionIndex)
     }
 }
