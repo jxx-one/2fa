@@ -1,0 +1,24 @@
+# macOS / Xcode
+.DS_Store
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/
+build/
+*.xcuserstate
+
+# IPA / 打包产物
+JxxOTP-unsigned.ipa
+Payload/
+*.ipa
+
+# 编辑器与本机文件
+.vscode/
+.idea/
+*.swp
+*~
+Thumbs.db
+
+# Python 缓存（图标生成脚本）
+__pycache__/
+*.pyc

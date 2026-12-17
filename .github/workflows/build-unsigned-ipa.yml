@@ -1,0 +1,91 @@
+name: Build unsigned IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jxxotp-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build JxxOTP-unsigned.ipa
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+          test -d JxxOTP.xcodeproj
+
+      - name: Build unsigned app
+        run: |
+          set -euo pipefail
+          DERIVED_DATA="$RUNNER_TEMP/jxxotp-build"
+          rm -rf "$DERIVED_DATA"
+          xcodebuild \
+            -project JxxOTP.xcodeproj \
+            -scheme JxxOTP \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          DERIVED_DATA="$RUNNER_TEMP/jxxotp-build"
+          APP_PATH="$DERIVED_DATA/Build/Products/Release-iphoneos/JxxOTP.app"
+          test -d "$APP_PATH"
+
+          echo "--- Built app Info.plist ---"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist"
+
+          rm -rf Payload JxxOTP-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/JxxOTP.app
+          zip -qry JxxOTP-unsigned.ipa Payload
+          ls -lh JxxOTP-unsigned.ipa
+
+          {
+            echo "### Jxx OTP 未签名 IPA 构建完成"
+            echo ""
+            echo "- 产物：\`JxxOTP-unsigned.ipa\`"
+            echo "- 显示名：$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP_PATH/Info.plist")"
+            echo "- Bundle ID：$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist")"
+            echo "- 版本：$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist") ($(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist"))"
+            echo "- 说明：这是未签名 IPA，需要下载后在 Windows 使用 Sideloadly 或 AltStore 使用自己的 Apple ID 自签安装。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: JxxOTP-unsigned
+          path: JxxOTP-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
